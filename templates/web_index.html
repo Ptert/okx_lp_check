@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OKX 流动池变化监控</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica', 'Arial', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            opacity: 0.9;
+            font-size: 1.1em;
+        }
+
+        .content {
+            padding: 30px;
+        }
+
+        .config-section {
+            background: #f8f9fa;
+            padding: 25px;
+            border-radius: 12px;
+            margin-bottom: 30px;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 2fr 1fr;
+            gap: 15px;
+            align-items: end;
+        }
+
+        select, input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+
+        select:focus, input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .status {
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-weight: 500;
+        }
+
+        .status.info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border-left: 4px solid #17a2b8;
+        }
+
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+            border-left: 4px solid #28a745;
+        }
+
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            border-left: 4px solid #dc3545;
+        }
+
+        .table-container {
+            overflow-x: visible;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+            table-layout: fixed;
+        }
+
+        thead {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        th {
+            padding: 15px;
+            text-align: left;
+            font-weight: 600;
+            white-space: normal;
+            word-break: break-word;
+        }
+
+        td {
+            padding: 12px 15px;
+            border-bottom: 1px solid #e0e0e0;
+            white-space: normal;
+            word-break: break-word;
+        }
+
+        tbody tr:hover {
+            background: #f8f9fa;
+        }
+
+        tbody tr.new-row {
+            background: #fff3cd;
+            animation: highlight 2s;
+        }
+
+        @keyframes highlight {
+            from { background: #ffc107; }
+            to { background: #fff3cd; }
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #6c757d;
+        }
+
+        .empty-state svg {
+            width: 100px;
+            height: 100px;
+            margin-bottom: 20px;
+            opacity: 0.5;
+        }
+
+        .stats {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .stat-card {
+            flex: 1;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .stat-card h3 {
+            font-size: 2em;
+            margin-bottom: 5px;
+        }
+
+        .stat-card p {
+            opacity: 0.9;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+        }
+
+        code {
+            background: #f4f4f4;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+            word-break: break-all;
+            display: inline-block;
+        }
+
+        @media (max-width: 768px) {
+            .form-row {
+                grid-template-columns: 1fr;
+            }
+
+            .stats {
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🌊 OKX 流动池变化监控</h1>
+            <p>实时监控 DeFi 流动性池变化，支持多链查询</p>
+        </div>
+
+        <div class="content">
+            <div class="config-section">
+                <div class="form-group">
+                    <div class="form-row">
+                        <div>
+                            <label for="chain">网络</label>
+                            <select id="chain">
+                                <option value="base">Base</option>
+                                <option value="bsc">BSC</option>
+                                <option value="eth">Ethereum</option>
+                                <option value="arbitrum">Arbitrum</option>
+                                <option value="optimism">Optimism</option>
+                                <option value="polygon">Polygon</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="token">代币合约地址</label>
+                            <input type="text" id="token" placeholder="0x..." value="0x6cd905df2ed214b22e0d48ff17cd4200c1c6d8a3">
+                        </div>
+                        <div>
+                            <label for="interval">轮询间隔(秒)</label>
+                            <input type="number" id="interval" min="1" max="60" value="5" step="0.5">
+                        </div>
+                    </div>
+                </div>
+                <div class="button-group">
+                    <button class="btn btn-primary" onclick="queryHistory()">查询历史</button>
+                    <button class="btn btn-success" onclick="startMonitor()" id="startBtn">开始监控</button>
+                    <button class="btn btn-danger" onclick="stopMonitor()" id="stopBtn" disabled>停止监控</button>
+                </div>
+            </div>
+
+            <div id="status" class="status info" style="display: none;"></div>
+
+            <div class="stats" id="stats" style="display: none;">
+                <div class="stat-card">
+                    <h3 id="totalCount">0</h3>
+                    <p>总记录数</p>
+                </div>
+                <div class="stat-card">
+                    <h3 id="newCount">0</h3>
+                    <p>新增记录</p>
+                </div>
+            </div>
+
+            <div class="table-container">
+                <table id="dataTable">
+                    <thead>
+                        <tr>
+                            <th>事件</th>
+                            <th>类型</th>
+                            <th>时间</th>
+                            <th>资金池</th>
+                            <th>总价值(USD)</th>
+                            <th>数量</th>
+                            <th>TokenID</th>
+                            <th>价格区间</th>
+                            <th>费率</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody">
+                        <tr>
+                            <td colspan="9" class="empty-state">
+                                <div>
+                                    <p>👆 请选择网络并输入代币地址，然后点击"查询历史"或"开始监控"</p>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = '';
+        let currentTaskId = null;
+        let eventSource = null;
+        let totalRecords = 0;
+        let newRecords = 0;
+
+        function showStatus(message, type = 'info') {
+            const statusEl = document.getElementById('status');
+            statusEl.textContent = message;
+            statusEl.className = `status ${type}`;
+            statusEl.style.display = 'block';
+        }
+
+        function hideStatus() {
+            document.getElementById('status').style.display = 'none';
+        }
+
+        function updateStats() {
+            document.getElementById('stats').style.display = 'flex';
+            document.getElementById('totalCount').textContent = totalRecords;
+            document.getElementById('newCount').textContent = newRecords;
+        }
+
+        function clearTable() {
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+            totalRecords = 0;
+            newRecords = 0;
+            updateStats();
+        }
+
+        function addRow(data, isNew = false, addToTop = true) {
+            const tbody = document.getElementById('tableBody');
+            
+            // 移除空状态
+            const emptyRow = tbody.querySelector('.empty-state');
+            if (emptyRow) {
+                emptyRow.remove();
+            }
+
+            const row = document.createElement('tr');
+            if (isNew) {
+                row.classList.add('new-row');
+            }
+            
+            row.innerHTML = `
+                <td>${data.event || '-'}</td>
+                <td>${data.type || '-'}</td>
+                <td>${data.time || '-'}</td>
+                <td>${data.poolName || '-'}</td>
+                <td>${data.totalValue || '-'}</td>
+                <td>${data.quantity || '-'}</td>
+                <td><code>${data.tokenId || '-'}</code></td>
+                <td><code>${data.priceRange || '-'}</code></td>
+                <td>${data.fee || '-'}</td>
+            `;
+            if (addToTop) {
+                tbody.insertBefore(row, tbody.firstChild);
+            } else {
+                tbody.appendChild(row);
+            }
+            
+            if (isNew) {
+                newRecords++;
+            }
+            totalRecords++;
+            updateStats();
+        }
+
+        async function queryHistory() {
+            const chain = document.getElementById('chain').value;
+            const token = document.getElementById('token').value.trim();
+            
+            if (!token) {
+                showStatus('请输入代币合约地址', 'error');
+                return;
+            }
+            
+            if (!token.startsWith('0x') || token.length !== 42) {
+                showStatus('代币地址格式不正确（应为0x开头的42字符）', 'error');
+                return;
+            }
+
+            showStatus('查询中...', 'info');
+            clearTable();
+
+            try {
+                const response = await fetch(`${API_BASE}/api/query`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        chain: chain,
+                        token: token,
+                        limit: 200
+                    })
+                });
+
+                const data = await response.json();
+
+                if (!data.success) {
+                    showStatus(`查询失败: ${data.error}`, 'error');
+                    return;
+                }
+
+                if (data.data && data.data.length > 0) {
+                    data.data.forEach(item => addRow(item, false, false));
+                    showStatus(`查询完成，共 ${data.data.length} 条记录`, 'success');
+                } else {
+                    showStatus('查询完成，但没有找到数据', 'info');
+                    document.getElementById('tableBody').innerHTML = `
+                        <tr>
+                            <td colspan="9" class="empty-state">
+                                <p>未找到数据</p>
+                            </td>
+                        </tr>
+                    `;
+                }
+            } catch (error) {
+                showStatus(`查询失败: ${error.message}`, 'error');
+            }
+        }
+
+        async function startMonitor() {
+            const chain = document.getElementById('chain').value;
+            const token = document.getElementById('token').value.trim();
+            const interval = parseFloat(document.getElementById('interval').value);
+
+            if (!token) {
+                showStatus('请输入代币合约地址', 'error');
+                return;
+            }
+
+            if (!token.startsWith('0x') || token.length !== 42) {
+                showStatus('代币地址格式不正确', 'error');
+                return;
+            }
+
+            if (interval < 1 || interval > 60) {
+                showStatus('轮询间隔应在1-60秒之间', 'error');
+                return;
+            }
+
+            showStatus('启动监控中...', 'info');
+            clearTable();
+
+            try {
+                const response = await fetch(`${API_BASE}/api/monitor/start`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        chain: chain,
+                        token: token,
+                        interval: interval
+                    })
+                });
+
+                const data = await response.json();
+
+                if (!data.success) {
+                    showStatus(`启动失败: ${data.error}`, 'error');
+                    return;
+                }
+
+                currentTaskId = data.taskId;
+                document.getElementById('startBtn').disabled = true;
+                document.getElementById('stopBtn').disabled = false;
+
+                // 启动 SSE 连接
+                eventSource = new EventSource(`${API_BASE}/api/monitor/stream/${currentTaskId}`);
+                
+                eventSource.onmessage = (event) => {
+                    try {
+                        const message = JSON.parse(event.data);
+                        
+                        if (message.type === 'init') {
+                            if (message.data && message.data.length > 0) {
+                                message.data.forEach(item => addRow(item, false, false));
+                                showStatus(`监控已启动，已加载 ${message.data.length} 条记录`, 'success');
+                            } else {
+                                showStatus('监控已启动，等待新数据...', 'info');
+                            }
+                        } else if (message.type === 'add') {
+                            if (message.items && message.items.length > 0) {
+                                message.items.forEach(item => addRow(item, true));
+                                showStatus(`新增 ${message.items.length} 条记录`, 'success');
+                            }
+                        } else if (message.type === 'error') {
+                            showStatus(`监控错误: ${message.error}`, 'error');
+                        } else if (message.type === 'close') {
+                            stopMonitor();
+                        }
+                    } catch (e) {
+                        console.error('解析SSE消息失败:', e);
+                    }
+                };
+
+                eventSource.onerror = (error) => {
+                    console.error('SSE连接错误:', error);
+                    showStatus('监控连接异常', 'error');
+                };
+
+            } catch (error) {
+                showStatus(`启动失败: ${error.message}`, 'error');
+            }
+        }
+
+        async function stopMonitor() {
+            if (!currentTaskId) {
+                return;
+            }
+
+            try {
+                await fetch(`${API_BASE}/api/monitor/stop/${currentTaskId}`, {
+                    method: 'POST'
+                });
+            } catch (error) {
+                console.error('停止监控失败:', error);
+            }
+
+            if (eventSource) {
+                eventSource.close();
+                eventSource = null;
+            }
+
+            currentTaskId = null;
+            document.getElementById('startBtn').disabled = false;
+            document.getElementById('stopBtn').disabled = true;
+            showStatus('监控已停止', 'info');
+        }
+
+        // 页面卸载时停止监控
+        window.addEventListener('beforeunload', () => {
+            if (currentTaskId) {
+                stopMonitor();
+            }
+        });
+    </script>
+</body>
+</html>
+
+

@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OKX 流动性监控（精简版）</title>
+  <style>
+    :root { --bg:#0b0f14; --fg:#e6ebf0; --muted:#9aa4af; --card:#111720; --accent:#2ea043; --danger:#d23c3c; --border:#202833 }
+    html,body { margin:0; padding:0; background:var(--bg); color:var(--fg); font:14px/1.6 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif }
+    .container { max-width:1100px; margin:0 auto; padding:16px }
+    h1 { font-size:18px; margin:0 0 12px 0 }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:12px }
+    .row { display:flex; gap:10px; flex-wrap:wrap }
+    .col { flex:1; min-width:200px; display:flex; flex-direction:column; gap:6px }
+    label { font-size:12px; color:var(--muted) }
+    input, select, textarea { background:#0d121a; color:var(--fg); border:1px solid var(--border); border-radius:8px; padding:8px 10px; outline:none }
+    textarea { resize:vertical; min-height:60px }
+    .btns { display:flex; gap:10px; flex-wrap:wrap }
+    button { background:var(--accent); color:#fff; border:none; border-radius:8px; padding:10px 14px; cursor:pointer }
+    button.sec { background:#2d3748 }
+    button:disabled { opacity:.6; cursor:not-allowed }
+    .status { font-size:12px; color:var(--muted) }
+    .error { display:none; background:#160d0f; border:1px solid #3b151a; color:#ffb4b4; padding:8px 10px; border-radius:8px; margin-top:10px; white-space:pre-wrap }
+    table { width:100%; border-collapse:collapse }
+    th,td { padding:8px 10px; border-bottom:1px solid var(--border); font-size:13px }
+    th { text-align:left; color:var(--muted); font-weight:600 }
+    .log { background:#0d121a; border:1px dashed var(--border); border-radius:8px; padding:8px 10px; font-family:ui-monospace,SFMono-Regular,Consolas,Monaco,Menlo,monospace; max-height:180px; overflow:auto; white-space:pre-wrap }
+    .badge { display:inline-block; padding:1px 6px; border-radius:999px; border:1px solid var(--border); color:var(--muted); font-size:12px }
+    .link { color:#7aa2f7; text-decoration:none }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>OKX 流动性监控（精简版）</h1>
+
+    <div class="card">
+      <div class="row">
+        <div class="col">
+          <label>网络</label>
+          <select id="chain">
+            <option value="base">Base</option>
+            <option value="bsc">BSC</option>
+            <option value="eth">Ethereum</option>
+          </select>
+        </div>
+        <div class="col" style="flex:2">
+          <label>代币合约地址</label>
+          <input id="token" placeholder="0x...">
+        </div>
+        <div class="col" style="max-width:160px">
+          <label>轮询(秒)</label>
+          <input id="interval" type="number" value="10" min="1" max="60">
+        </div>
+        <div class="col" style="min-width:220px; max-width:260px">
+          <label>代理(可选，示例 127.0.0.1:19180)</label>
+          <input id="proxy" placeholder="127.0.0.1:19180">
+        </div>
+        <div class="col" style="min-width:260px; max-width:320px">
+          <label>dataId (可选，来自浏览器 Network 的 Request Payload)</label>
+          <input id="dataId" placeholder="例如 1762843931000!@#657!@#722635395">
+        </div>
+      </div>
+      <div class="row">
+        <div class="col">
+          <label>Headers (可选，Python字典或JSON)</label>
+          <textarea id="headers" placeholder="headers = {'key': 'value'}"></textarea>
+        </div>
+        <div class="col">
+          <label>Cookies (可选，Python字典或JSON)</label>
+          <textarea id="cookies" placeholder="cookies = {'key': 'value'}"></textarea>
+        </div>
+      </div>
+      <div class="btns" style="margin-top:6px">
+        <button id="btnQuery">查询历史</button>
+        <button id="btnStart">开始监控</button>
+        <button id="btnStop" class="sec">停止监控</button>
+        <span id="status" class="status"></span>
+      </div>
+      <div id="error" class="error"></div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="align-items:center; justify-content:space-between">
+        <div class="status">结果</div>
+        <div class="badge"><span id="count">0</span> 条</div>
+      </div>
+      <div style="overflow:auto">
+        <table id="tbl">
+          <thead>
+            <tr>
+              <th>时间</th>
+              <th>事件</th>
+              <th>池</th>
+              <th>数量</th>
+              <th>区间</th>
+              <th>费率</th>
+              <th>交易</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="status">日志</div>
+      <div id="log" class="log"></div>
+    </div>
+  </div>
+
+  <script>
+    const API = '';
+    const $ = (id) => document.getElementById(id);
+    const chainEl = $('chain'), tokenEl = $('token'), intervalEl = $('interval'), proxyEl = $('proxy'), dataIdEl = $('dataId');
+    const headersEl = $('headers'), cookiesEl = $('cookies');
+    const btnQuery = $('btnQuery'), btnStart = $('btnStart'), btnStop = $('btnStop');
+    const statusEl = $('status'), errorEl = $('error'), logEl = $('log');
+    const tbodyEl = $('tbody'), countEl = $('count');
+    let es = null;
+
+    // 简洁日志
+    function log(...args){ const t = new Date().toISOString().replace('T',' ').replace('Z',''); logEl.textContent += `[${t}] ${args.map(x=>typeof x==='object'?JSON.stringify(x):String(x)).join(' ')}\n`; logEl.scrollTop = logEl.scrollHeight; }
+    function setStatus(s){ statusEl.textContent = s||''; }
+    function showError(msg){ errorEl.style.display='block'; errorEl.textContent = msg; setStatus(''); log('ERROR:', msg); }
+    function clearError(){ errorEl.style.display='none'; errorEl.textContent=''; }
+    function isAddr(a){ return /^0x[a-fA-F0-9]{40}$/.test(a||''); }
+
+    // 解析 Python 字典/JSON（精简可靠版）
+    function parsePythonDict(s){
+      if(!s || !s.trim()) return null;
+      let cleaned = s.trim();
+      cleaned = cleaned.split('\n').filter(l=>{ const t=l.trim(); return t && !t.startsWith('#'); }).join('\n');
+      cleaned = cleaned.replace(/^\s*\w+\s*=\s*\{/m, '{').trim();
+      cleaned = cleaned.replace(/\bTrue\b/g,'true').replace(/\bFalse\b/g,'false').replace(/\bNone\b/g,'null');
+      // 处理单引号字符串
+      const parts=[]; let i=0; let out=''; while(i<cleaned.length){ const ch=cleaned[i];
+        if(ch==="'"||ch==='\"'){ const q=ch; let j=i+1, buf=q;
+          while(j<cleaned.length){ const c=cleaned[j]; buf+=c; if(c===q && cleaned[j-1]!=='\\'){ j++; break; } j++; }
+          const isSingle = q==="'";
+          if(isSingle){ const inner=buf.slice(1,-1).replace(/\\/g,'\\\\').replace(/"/g,'\\"'); out+='"'+inner+'"'; }
+          else out+=buf;
+          i=j; continue;
+        }
+        out+=ch; i++;
+      }
+      cleaned = out.replace(/,\s*([}\]])/g,'$1');
+      try { return JSON.parse(cleaned); }
+      catch(e){ log('parse headers/cookies JSON failed:', e.message); throw new Error('Headers/Cookies 格式不正确，请使用Python字典或JSON对象'); }
+    }
+    function getUserHeadersCookies(){
+      let headers=null, cookies=null;
+      if(headersEl.value.trim()){ headers = parsePythonDict(headersEl.value); }
+      if(cookiesEl.value.trim()){ cookies = parsePythonDict(cookiesEl.value); }
+      return { headers, cookies };
+    }
+
+    // 表格渲染
+    function renderRows(items, append=false){
+      if(!append) tbodyEl.innerHTML='';
+      let html='';
+      for(const it of items){
+        const tx = it.txUrl || '-';
+        html += `<tr>
+          <td>${it.time||'-'}</td>
+          <td>${it.event||'-'}</td>
+          <td>${it.pool||'-'}</td>
+          <td>${it.quantity||'-'}</td>
+          <td>${it.priceRange||'-'}</td>
+          <td>${it.fee||'-'}</td>
+          <td>${tx&&tx.startsWith('http')?`<a class="link" href="${tx}" target="_blank">查看</a>`:'-'}</td>
+        </tr>`;
+      }
+      tbodyEl.insertAdjacentHTML('beforeend', html);
+      countEl.textContent = document.querySelectorAll('#tbody tr').length;
+    }
+
+    // 事件
+    btnQuery.addEventListener('click', async ()=>{
+      try{
+        clearError(); setStatus('查询中...'); btnQuery.disabled=btnStart.disabled=true;
+        const chain=chainEl.value, token=tokenEl.value.trim(); if(!isAddr(token)) return showError('代币地址格式不正确');
+        const {headers,cookies}=getUserHeadersCookies();
+        const body={ chain, token, limit:200 };
+        if(headers) body.headers=headers;
+        if(cookies) body.cookies=cookies;
+        if(proxyEl.value.trim()) body.proxies = proxyEl.value.trim();
+        const extra = {};
+        if(dataIdEl.value.trim()) extra.dataId = dataIdEl.value.trim();
+        if(Object.keys(extra).length) body.extra = extra;
+        log('POST /api/query', body);
+        const r=await fetch(`${API}/api/query`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+        const data=await r.json();
+        if(!r.ok || !data.success) throw new Error(data.error || '查询失败');
+        renderRows(data.data||[], false);
+        setStatus(`查询完成，共 ${data.data?.length||0} 条`);
+      }catch(e){ showError(String(e.message||e)); }
+      finally{ btnQuery.disabled=btnStart.disabled=false; }
+    });
+
+    btnStart.addEventListener('click', async ()=>{
+      try{
+        clearError(); setStatus('启动监控...'); btnStart.disabled=btnQuery.disabled=true;
+        if(es){ try{ es.close(); }catch{} es=null; }
+        const chain=chainEl.value, token=tokenEl.value.trim(); if(!isAddr(token)) return showError('代币地址格式不正确');
+        const interval=Math.max(1, Math.min(60, Number(intervalEl.value||5)));
+        const {headers,cookies}=getUserHeadersCookies();
+        const body={ chain, token, interval };
+        if(headers) body.headers=headers;
+        if(cookies) body.cookies=cookies;
+        if(proxyEl.value.trim()) body.proxies = proxyEl.value.trim();
+        const extra = {};
+        if(dataIdEl.value.trim()) extra.dataId = dataIdEl.value.trim();
+        if(Object.keys(extra).length) body.extra = extra;
+        log('POST /api/monitor/start', body);
+        const r=await fetch(`${API}/api/monitor/start`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+        const data=await r.json();
+        if(!r.ok || !data.success) throw new Error(data.error || '启动失败');
+        const taskId=data.taskId;
+        setStatus('已启动，等待数据...');
+        // SSE
+        es = new EventSource(`${API}/api/monitor/stream/${encodeURIComponent(taskId)}`);
+        es.onmessage = (evt)=>{
+          try{
+            const m = JSON.parse(evt.data);
+            if(m.type==='init'){ renderRows(m.data||[], false); setStatus(`初始 ${m.data?.length||0} 条`); }
+            else if(m.type==='add' && m.items?.length){ renderRows(m.items, true); setStatus(`新增 ${m.items.length} 条`); }
+            else if(m.type==='ping'){ /* ignore */ }
+            else if(m.type==='error'){ showError(m.error||'SSE错误'); }
+          }catch(e){ log('SSE parse error:', e.message); }
+        };
+        es.onerror = ()=>{ setStatus('SSE 连接异常'); };
+      }catch(e){ showError(String(e.message||e)); }
+      finally{ btnStart.disabled=btnQuery.disabled=false; }
+    });
+
+    btnStop.addEventListener('click', async ()=>{
+      try{
+        clearError(); setStatus('停止中...');
+        if(es){ try{ es.close(); }catch{} es=null; }
+        const chain=chainEl.value, token=tokenEl.value.trim();
+        const body={ chain, token };
+        log('POST /api/monitor/stop', body);
+        const r=await fetch(`${API}/api/monitor/stop`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+        const data=await r.json();
+        if(!r.ok || !data.success) throw new Error(data.error || '停止失败');
+        setStatus('已停止');
+      }catch(e){ showError(String(e.message||e)); }
+    });
+
+    window.addEventListener('error', (e)=> showError(`JS错误: ${e.message||e}`));
+    window.addEventListener('unhandledrejection', (e)=> showError(`Promise错误: ${e.reason?.message||e.reason||''}`));
+  </script>
+</body>
+</html>
+
+
